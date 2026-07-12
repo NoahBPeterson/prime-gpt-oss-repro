@@ -36,6 +36,15 @@ fails to decode it.
 
 ---
 
+## What's here
+
+| script | deps | shows |
+|---|---|---|
+| `repro.py` | stdlib | **per-call** drop rate: Prime **4.5%** vs control **0%** (n=200 each) |
+| `agent_repro.py` | stdlib | **per-rollout** kill rate in a real agent loop: Prime **10%** vs control **0%** |
+| `rollout_ab.sh` | verifiers + AutomationBench | the real eval: Prime **50-93%** of rollouts corrupted vs control **0%** |
+| `hosted_eval_failing_turns_281.json` | — | raw evidence: all 281 mode-A failures from a 600-rollout hosted eval |
+
 ## Reproduce it — per call (30 seconds, stdlib only)
 
 `repro.py` sends ONE fixed 10-message tool-using conversation (`conversation.json`, captured
@@ -63,14 +72,46 @@ requests : 200                                     requests : 200
   >>> TOOL-CALL DROP RATE: 9/200 = 4.50%            >>> TOOL-CALL DROP RATE: 0/200 = 0.00%
 ```
 
-## Reproduce it — per rollout (~10 min)
+## Reproduce it — multi-turn agent loop, still stdlib-only (~5 min)
+
+`agent_repro.py` runs a real agent loop (tools simulated in-process) and shows that **one dropped
+call kills the whole rollout**. It mirrors verifiers' `ToolEnv`: tool calls → execute → continue;
+no tool calls → stop.
+
+```bash
+python3 agent_repro.py --base-url https://api.pinference.ai/api/v1 --api-key "$PRIME_API_KEY"      -r 30
+python3 agent_repro.py --base-url https://openrouter.ai/api/v1    --api-key "$OPENROUTER_API_KEY"  -r 30
+```
+
+Measured, back to back — same loop, same seed, near-identical tool-call counts:
+
+| endpoint | rollouts killed by a dropped call | tool calls executed | per-call drop |
+|---|---|---|---|
+| **Prime Inference** | **3 / 30 = 10.0%** | 147 | 2.0% |
+| OpenRouter (control) | **0 / 30 = 0.0%** | 148 | 0.0% |
+
+**This number is a floor, and here is exactly why.** The simulated tool backend is *too helpful* —
+the model finds what it needs and finishes in ~4.9 calls. Real AutomationBench rollouts run ~13.6
+calls in genuinely stuck states (searching repeatedly for an endpoint that isn't in the catalog),
+and drop at 8.5% per call. Same bug, far more exposure:
+
+| | calls/rollout | per-call drop | rollouts destroyed |
+|---|---|---|---|
+| `agent_repro.py` (simulated tools) | 4.9 | 2.0% | **10.0%** |
+| real AutomationBench (below) | 13.6 | 8.5% | **73.8%** |
+
+By default the loop is seeded from `conversation.json` — a real captured mid-rollout state. Pass
+`--from-scratch` to start from a synthetic turn 1 instead; it drops at only ~0.6%, which shows the
+failure rate is *state-dependent*, not uniform.
+
+## Reproduce it — the real eval (~10 min)
 
 ```bash
 PRIME_API_KEY=... OPENROUTER_API_KEY=... ./rollout_ab.sh
 ```
 
 Runs the same public env (`zapier/AutomationBench`), same model, 30 rollouts per arm. The **only**
-difference between the arms is `--provider`.
+difference between the arms is `--provider`. This is the faithful number.
 
 | arm | n | corrupted | tool calls parsed | median turns | mean reward |
 |---|---|---|---|---|---|
