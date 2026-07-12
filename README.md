@@ -4,21 +4,32 @@
 model's tool call never reaches the client — `tool_calls: null`, with the call's arguments
 stranded in the `reasoning` field, or the raw Harmony transcript flattened into `content`.
 
-Rate: **4.5% per call** (9/200, 95% CI [2.4%, 8.3%]). The identical request against another
-`gpt-oss-120b` provider drops **0/200** (95% CI [0%, 1.9%]). Fisher exact **p = 1.8e-3**.
+This repro measures **4.5% of calls dropped** (9/200, 95% CI [2.4%, 8.3%]). The identical request
+against another `gpt-oss-120b` provider drops **0/200** (95% CI [0%, 1.9%]). Fisher exact
+**p = 1.8e-3**.
 
-Because one dropped call ends an agent rollout (`tool_calls: null` → verifiers' `no_tools_called`
-stop condition), a 4.5% per-call rate compounds:
+### Why a "small" per-call rate destroys most rollouts
 
-| tool calls in rollout | rollouts killed |
-|---|---|
-| 10 | 36.9% |
-| 20 | 60.2% |
-| 30 | **74.9%** |
+A dropped call sets `tool_calls: null`, which fires verifiers' `no_tools_called` stop condition and
+**ends the agent rollout on the spot**, mid-task. So a rollout doesn't need to survive *one* call —
+it must survive *every* call. A healthy AutomationBench rollout makes **~13.6 tool calls** (measured
+on the control provider). The chain is only as strong as all of its links:
 
-Observed on a real hosted eval (`lnbxca3lkyag17ede0jl3ap6`, AutomationBench, 600 rollouts,
-gpt-oss-120b): **73.7% of rollouts corrupted**, `avg_score` 0.048. Only 154/600 rollouts ever
-ran to a legitimate finish.
+| per-call drop rate | rollout survives 13.6 calls | **rollout destroyed** |
+|---|---|---|
+| 4.5% (this repro — mode A only) | 53.5% | **46.5%** |
+| 8.5% (production rate, A+B) | 30.0% | **70.0%** |
+
+Measured on a real hosted eval (`lnbxca3lkyag17ede0jl3ap6`, AutomationBench, 600 rollouts,
+gpt-oss-120b): per-call drop **8.5%** (443 dropped of 5,228 tool calls), and
+**73.8% of rollouts corrupted** (443/600) — against 70.0% predicted. `avg_score` 0.048.
+Only **154 of 600** rollouts ever ran to a legitimate finish.
+
+### This repro is a LOWER BOUND
+
+It exercises one fixed 10-message conversation, on which **only mode A occurs** (mode B: 0/200). In
+production, mode B accounts for a further ~1/3 of drops, which is why the live rate is **8.5%**, not
+4.5%. Treat the 4.5% here as the floor, not the ceiling.
 
 **The model is not at fault** — see "Evidence" below. It emits well-formed Harmony. The server
 fails to decode it.
