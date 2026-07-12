@@ -1,0 +1,169 @@
+# Prime Inference drops ~4.5% of gpt-oss-120b Harmony tool calls
+
+**TL;DR.** `openai/gpt-oss-120b` on Prime Inference intermittently returns responses where the
+model's tool call never reaches the client — `tool_calls: null`, with the call's arguments
+stranded in the `reasoning` field, or the raw Harmony transcript flattened into `content`.
+
+Rate: **4.5% per call** (9/200, 95% CI [2.4%, 8.3%]). The identical request against another
+`gpt-oss-120b` provider drops **0/200** (95% CI [0%, 1.9%]). Fisher exact **p = 1.8e-3**.
+
+Because one dropped call ends an agent rollout (`tool_calls: null` → verifiers' `no_tools_called`
+stop condition), a 4.5% per-call rate compounds:
+
+| tool calls in rollout | rollouts killed |
+|---|---|
+| 10 | 36.9% |
+| 20 | 60.2% |
+| 30 | **74.9%** |
+
+Observed on a real hosted eval (`lnbxca3lkyag17ede0jl3ap6`, AutomationBench, 600 rollouts,
+gpt-oss-120b): **73.7% of rollouts corrupted**, `avg_score` 0.048. Only 154/600 rollouts ever
+ran to a legitimate finish.
+
+**The model is not at fault** — see "Evidence" below. It emits well-formed Harmony. The server
+fails to decode it.
+
+---
+
+## Reproduce it — per call (30 seconds, stdlib only)
+
+`repro.py` sends ONE fixed 10-message tool-using conversation (`conversation.json`, captured
+verbatim from a real AutomationBench rollout) N times and counts dropped tool calls. No eval
+harness, no sandbox, no dependencies.
+
+```bash
+# FAILS: ~4.5% of calls drop the tool call
+python3 repro.py --base-url https://api.pinference.ai/api/v1 --api-key "$PRIME_API_KEY" -n 200
+
+# PASSES: 0% — same script, same conversation, same model, different provider
+python3 repro.py --base-url https://openrouter.ai/api/v1 --api-key "$OPENROUTER_API_KEY" -n 200
+```
+
+Measured 2026-07-12, back to back:
+
+```
+endpoint : https://api.pinference.ai/api/v1        endpoint : https://openrouter.ai/api/v1
+requests : 200                                     requests : 200
+
+  tool call returned OK             : 191            tool call returned OK             : 200
+  DROPPED - mode A (args in reasoning) :  9          DROPPED - mode A                  :   0
+  DROPPED - mode B (raw harmony)       :  0          DROPPED - mode B                  :   0
+
+  >>> TOOL-CALL DROP RATE: 9/200 = 4.50%            >>> TOOL-CALL DROP RATE: 0/200 = 0.00%
+```
+
+## Reproduce it — per rollout (~10 min)
+
+```bash
+PRIME_API_KEY=... OPENROUTER_API_KEY=... ./rollout_ab.sh
+```
+
+Runs the same public env (`zapier/AutomationBench`), same model, 30 rollouts per arm. The **only**
+difference between the arms is `--provider`.
+
+| arm | n | corrupted | tool calls parsed | median turns | mean reward |
+|---|---|---|---|---|---|
+| `--provider prime` | 30 | **50–93%** (varies by hour) | 48–255 | 2–8 | 0.000–0.043 |
+| `--provider openrouter` | 30 | **0%** | 408 | 14 | 0.086 |
+
+Prime's rate is time-varying: 93.3%, then 50.0%, then 31.2% across three runs in one afternoon.
+It was never clean.
+
+> Requires **verifiers >= 0.2.0**. Older versions raise `EmptyModelResponseError` on the failing
+> turn and *discard it*, destroying the evidence. 0.2.0+ (after PR #1767) keeps the turn, which is
+> the only reason this was diagnosable at all.
+
+---
+
+## Evidence: the model emits correct Harmony; the server drops it
+
+Two failure shapes. Both end with `tool_calls: null`.
+
+**Mode A — arguments stranded in `reasoning`.** The server parsed the `analysis` channel, then
+botched the channel switch and appended the *commentary* body (the tool arguments) onto the
+reasoning text. Real output:
+
+```
+...Need to search for campaign enrollment endpoint.{
+  "query": "hubspot enroll campaign contacts property campaign",
+  "top_k": 10
+}
+```
+
+That JSON is a schema-valid argument object for the declared `api_search` tool. In the hosted eval,
+**280 of 281** mode-A failures ended this way, versus **1 of 4,785** correctly-parsed turns — a clean
+parser-side split, not model behaviour.
+
+**Mode B — raw Harmony flattened into `content`.** The server parsed *nothing*; special tokens were
+stripped to bare text. Real output:
+
+```
+...Need to find API for adding campaign members. Search.
+assistantcommentary to=functions.api_search json{"query": "campaign member add", "top_k": 5}
+assistantcommentary{"results": [{"id": "salesforce.sobjects.campaignmember.create", ...
+```
+
+This is the decisive one. `assistantcommentary to=functions.api_search` is
+`<|start|>assistant<|channel|>commentary to=functions.api_search <|constrain|>json<|message|>` with
+the special tokens stripped. **The model emitted a textbook-correct Harmony tool call** — right
+channel (`commentary`), right recipient (`functions.` prefixed) — and the server failed to decode
+it. Note also the trailing `assistantcommentary{"results": ...}`: generation ran *past* `<|call|>`,
+so the model went on to hallucinate its own tool result. The `<|call|>` stop token was not honored.
+
+## What we ruled out
+
+The drop is **stochastic and per-call** — not a function of the request. Replaying the *identical*
+captured request reproduces it at the same few-percent rate. Empirically eliminated as triggers:
+request body/shape, `content: null` vs `""`, echoed `reasoning_content`, tool-result size,
+conversation depth, `X-Session-ID`, TCP keep-alive / connection pinning, HTTP client
+(urllib / httpx / AsyncOpenAI), and request headers. A local MITM proxy makes no difference
+(direct 31.2% vs proxied 31.2%).
+
+That points to something nondeterministic server-side — continuous-batching, a streaming-parser
+race, or a subset of workers misconfigured for Harmony. **We can't see your stack, so we're asking
+rather than asserting:**
+
+1. What vLLM version serves `openai/gpt-oss-120b`, and with which `--tool-call-parser` /
+   `--reasoning-parser` flags?
+2. Is that config uniform across every replica in the pool?
+
+(For reference, vLLM PR **#42454** — "Handle real-world gpt-oss tool call output in Harmony parsing",
+merged 2026-05-13, first shipped in **v0.22.0** — fixes a related class of bug where tool calls are
+classified by *channel* instead of by *recipient*. v0.15.0–v0.21.0 are affected. It may not be this
+exact issue, since our failing samples carry a correct `functions.` recipient on the `commentary`
+channel, but the version is worth checking.)
+
+---
+
+## Separately: prefix caching returns zero benefit
+
+Six back-to-back requests with a byte-identical 36.9k-token prefix:
+
+| | TTFT |
+|---|---|
+| floor (547 tok, negligible prefill) | 1.03s |
+| cold (36.9k tok, unique every call) | 2.78s |
+| warm (36.9k tok, **identical** every call) | **2.85s** ← should be ~1.03s |
+
+`usage.prompt_tokens_details.cached_tokens` reads **0** on every request. Prefill is provably visible
+in TTFT (547→1.10s, 18.5k→1.87s, 36.9k→2.72s, 74.3k→4.35s), so a cache hit would show as a 2.75×
+collapse. It doesn't. Every turn of every agent rollout re-prefills the entire conversation.
+
+`PrimeIntellect-ai/router` defaults to `policy = PolicyType::RoundRobin` (`src/lib.rs:265`), while the
+same repo ships **`CacheAware`** (radix prefix tree, `src/tree.rs`) and **`ConsistentHash`** — which
+reads the `x-session-id` header (`src/policies/consistent_hash.rs:317`) that **verifiers already sends
+on every request** (`X-Session-ID: <trajectory_id>`). Round-robin discards that affinity key, so turn
+N+1 lands on a different worker than turn N and the warm KV cache is always on the wrong node.
+
+`src/metrics.rs:481` describes `cached_prompt_tokens` as "an additive signal the platform can apply a
+discount to" — that counter should be ~0 for every agentic run today.
+
+**Ask:** set the routing policy to `cache_aware` or `consistent_hash` for multi-turn/agentic models.
+
+---
+
+## Impact
+
+Any `gpt-oss-120b` benchmark number produced on Prime Inference is unusable. AutomationBench's
+published `avg_score` of 0.048 reflects a model whose tool calls were destroyed in ~74% of rollouts,
+not a model that failed the tasks.

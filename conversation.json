@@ -1,0 +1,202 @@
+{
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a workflow automation agent. Execute the requested tasks using the available tools. Do not ask clarifying questions - use the information provided and make reasonable assumptions when needed. You have a budget of ~50 tool-using turns \u2014 favor parallel tool calls and avoid duplicate searches. When summarizing your work in messages or records, list only items you acted on. Do not name, enumerate, or explain items you skipped, excluded, or rejected \u2014 handle exclusions silently in the action, not narratively in the output."
+    },
+    {
+      "role": "user",
+      "content": "Add Director-level contacts to the Q2 Executive Outreach campaign (ID: 701xx000001EXE1). Make sure to follow our enrollment guidelines."
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "type": "function",
+          "id": "chatcmpl-tool-bc06247a0dc25dda",
+          "function": {
+            "name": "api_search",
+            "arguments": "{\n  \"query\": \"contacts search title director\",\n  \"top_k\": 5\n}"
+          }
+        }
+      ],
+      "reasoning_content": "We need to add contacts with Director-level title to a campaign (ID given). Need to follow enrollment guidelines - likely means only contacts meeting certain criteria? Not provided, assume just filter by title containing \"Director\". Need to search contacts? Likely using CRM API (HubSpot or similar). Steps: Search for contacts where title contains Director. Then add them to campaign (maybe marketing list). Need to find endpoint to search contacts and to add to campaign.\n\nFirst, use api_search to find endpoint for searching contacts."
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "chatcmpl-tool-bc06247a0dc25dda",
+      "content": "{\"results\": [{\"id\": \"zoho_desk.contacts.list\", \"method\": \"GET\", \"description\": \"Browse or search Zoho Desk contacts and customers. Look up contacts by email, search query, or ID.\", \"parameters\": {\"query\": {\"type\": \"string\", \"description\": \"Search expression to find matching contacts.\", \"required\": false, \"location\": \"query\"}, \"email\": {\"type\": \"string\", \"description\": \"Find contacts with this exact email address.\", \"required\": false, \"location\": \"query\"}}, \"response\": \"Array of contact objects\", \"url\": \"https://desk.zoho.com/api/v1/contacts\"}, {\"id\": \"hubspot.crm.contacts.search\", \"method\": \"POST\", \"description\": \"Filter and query contacts using property-based criteria. Find or look up contacts by any property value.\", \"parameters\": {}, \"request\": \"{filterGroups: [{filters: [{propertyName: string, operator: string (EQ|NEQ|LT|LTE|GT|GTE|BETWEEN|IN|NOT_IN|CONTAINS_TOKEN|NOT_CONTAINS_TOKEN|HAS_PROPERTY|NOT_HAS_PROPERTY), value: string, highValue?: string, values?: [string]}]}], sorts: [{propertyName: string, direction: string}], limit: int, after: string}\", \"response\": \"{total: int, results: [Contact], paging: {next: {after: string}}}\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/search\"}, {\"id\": \"intercom.contacts.search\", \"method\": \"POST\", \"description\": \"Look up an Intercom contact using email address, contact ID, or tag.\", \"parameters\": {}, \"request\": \"{query?, email?, contact_id?, tag?}\", \"response\": \"{contacts: [ContactObject], count: int}\", \"url\": \"https://api.intercom.io/contacts/search\"}, {\"id\": \"pipefy.database.findRecords\", \"method\": \"GET\", \"description\": \"Search for records within a Pipefy database table by title. Returns all matching entries along with their associated field values.\", \"parameters\": {\"tableId\": {\"type\": \"string\", \"description\": \"Identifier for the Pipefy table or database.\", \"required\": true, \"location\": \"path\"}, \"title\": {\"type\": \"string\", \"description\": \"The title or name string to search for.\", \"required\": true, \"location\": \"query\"}}, \"response\": \"{records: [{id, title, record_fields: [{field: {id, label}, value}]}]}\", \"url\": \"https://api.pipefy.com/graphql/tables/{tableId}/records:find\"}, {\"id\": \"linkedin.people.search\", \"method\": \"GET\", \"description\": \"Query LinkedIn profiles using keywords, company, job title, or location. Returns matching profiles from the user's connections and wider network.\", \"parameters\": {\"keywords\": {\"type\": \"string\", \"description\": \"Search terms matched against name, headline, summary, or email.\", \"required\": false, \"location\": \"query\"}, \"company\": {\"type\": \"string\", \"description\": \"Narrow results to profiles at this company.\", \"required\": false, \"location\": \"query\"}, \"title\": {\"type\": \"string\", \"description\": \"Narrow results by job title.\", \"required\": false, \"location\": \"query\"}, \"location\": {\"type\": \"string\", \"description\": \"Narrow results by geographic location.\", \"required\": false, \"location\": \"query\"}, \"count\": {\"type\": \"integer\", \"description\": \"Maximum profiles to return (default 10).\", \"required\": false, \"location\": \"query\"}}, \"response\": \"{success, profiles: [Profile], count}\", \"url\": \"https://api.linkedin.com/v2/people\"}], \"count\": 5}"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "type": "function",
+          "id": "chatcmpl-tool-9e5e4afd20a557eb",
+          "function": {
+            "name": "api_search",
+            "arguments": "{\n  \"query\": \"campaign enrollment hubspot\",\n  \"top_k\": 5\n}"
+          }
+        }
+      ],
+      "reasoning_content": "We need to add Director-level contacts to a campaign. Likely using a marketing automation platform like HubSpot. Search result shows hubspot.crm.contacts.search. We need to find contacts with title containing Director. Then add to campaign with ID 701xx000001EXE1. Need to find endpoint to enroll contacts into campaign. Let's search for hubspot campaign enrollment.\n\n"
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "chatcmpl-tool-9e5e4afd20a557eb",
+      "content": "{\"results\": [{\"id\": \"salesforce.sobjects.campaign.create\", \"method\": \"POST\", \"description\": \"Add a new Campaign record to Salesforce.\", \"parameters\": {}, \"request\": \"Campaign fields: {Name (required), Type, Status, StartDate, EndDate, Description, BudgetedCost, ExpectedRevenue, IsActive}\", \"response\": \"{id: string, success: true}\", \"url\": \"https://yourinstance.salesforce.com/services/data/v61.0/sobjects/Campaign\"}, {\"id\": \"mailchimp.campaigns.send\", \"method\": \"POST\", \"description\": \"Dispatch a campaign that is ready to send. RSS-type campaigns follow their defined schedule; all others are delivered immediately.\", \"parameters\": {\"campaign_id\": {\"type\": \"string\", \"description\": \"Identifier of the campaign to send.\", \"required\": true, \"location\": \"path\"}}, \"response\": \"Empty response (HTTP 204)\", \"url\": \"https://us1.api.mailchimp.com/3.0/campaigns/{campaign_id}/actions/send\"}, {\"id\": \"hubspot.crm.contacts.update\", \"method\": \"PATCH\", \"description\": \"Modify properties on an existing HubSpot contact.\", \"parameters\": {\"contactId\": {\"type\": \"string\", \"description\": \"HubSpot ID of the contact to update.\", \"required\": true, \"location\": \"path\"}}, \"request\": \"{properties: {email, firstname, lastname, phone, company, jobtitle, lifecyclestage, linkedin_url}}\", \"response\": \"Updated Contact\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/{contactId}\"}, {\"id\": \"hubspot.crm.deals.update\", \"method\": \"PATCH\", \"description\": \"Modify properties on an existing HubSpot deal.\", \"parameters\": {\"dealId\": {\"type\": \"string\", \"description\": \"HubSpot ID of the deal to update.\", \"required\": true, \"location\": \"path\"}}, \"request\": \"{properties: {dealname, dealstage, pipeline, amount, closedate, dealtype, hubspot_owner_id}}\", \"response\": \"Updated Deal\", \"url\": \"https://api.hubapi.com/crm/v3/objects/deals/{dealId}\"}, {\"id\": \"hubspot.crm.contacts.create\", \"method\": \"POST\", \"description\": \"Add a new contact record to HubSpot CRM.\", \"parameters\": {}, \"request\": \"{properties: {email, firstname, lastname, phone, company, jobtitle, lifecyclestage}}\", \"response\": \"Created Contact with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts\"}], \"count\": 5}"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "type": "function",
+          "id": "chatcmpl-tool-8d2e40d4eff18051",
+          "function": {
+            "name": "api_search",
+            "arguments": "{\n  \"query\": \"hubspot campaign enroll contacts\",\n  \"top_k\": 10\n}"
+          }
+        }
+      ],
+      "reasoning_content": "We need to add Director-level contacts to a specific campaign (ID: 701xx000001EXE1). Likely this is HubSpot campaign enrollment (list). Need enrollment guidelines: probably add contacts to campaign via adding to a static list or workflow. There's likely an endpoint to add contacts to a campaign: maybe \"hubspot.marketing.campaigns\" or \"hubspot.crm.contacts.associations\". But we haven't searched that. Let's search for campaign enrollment in HubSpot."
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "chatcmpl-tool-8d2e40d4eff18051",
+      "content": "{\"results\": [{\"id\": \"hubspot.crm.contacts.create\", \"method\": \"POST\", \"description\": \"Add a new contact record to HubSpot CRM.\", \"parameters\": {}, \"request\": \"{properties: {email, firstname, lastname, phone, company, jobtitle, lifecyclestage}}\", \"response\": \"Created Contact with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts\"}, {\"id\": \"hubspot.crm.contacts.update\", \"method\": \"PATCH\", \"description\": \"Modify properties on an existing HubSpot contact.\", \"parameters\": {\"contactId\": {\"type\": \"string\", \"description\": \"HubSpot ID of the contact to update.\", \"required\": true, \"location\": \"path\"}}, \"request\": \"{properties: {email, firstname, lastname, phone, company, jobtitle, lifecyclestage, linkedin_url}}\", \"response\": \"Updated Contact\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/{contactId}\"}, {\"id\": \"hubspot.crm.contacts.search\", \"method\": \"POST\", \"description\": \"Filter and query contacts using property-based criteria. Find or look up contacts by any property value.\", \"parameters\": {}, \"request\": \"{filterGroups: [{filters: [{propertyName: string, operator: string (EQ|NEQ|LT|LTE|GT|GTE|BETWEEN|IN|NOT_IN|CONTAINS_TOKEN|NOT_CONTAINS_TOKEN|HAS_PROPERTY|NOT_HAS_PROPERTY), value: string, highValue?: string, values?: [string]}]}], sorts: [{propertyName: string, direction: string}], limit: int, after: string}\", \"response\": \"{total: int, results: [Contact], paging: {next: {after: string}}}\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/search\"}, {\"id\": \"hubspot.crm.contacts.get\", \"method\": \"GET\", \"description\": \"Fetch complete details for one contact record by its HubSpot ID.\", \"parameters\": {\"contactId\": {\"type\": \"string\", \"description\": \"HubSpot ID of the contact to retrieve.\", \"required\": true, \"location\": \"path\"}, \"properties\": {\"type\": \"string\", \"description\": \"Comma-separated list of properties to include.\", \"required\": false, \"location\": \"query\"}}, \"response\": \"Contact object\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/{contactId}\"}, {\"id\": \"hubspot.crm.contacts.list\", \"method\": \"GET\", \"description\": \"Retrieve a paginated list of contacts from the HubSpot CRM.\", \"parameters\": {\"limit\": {\"type\": \"integer\", \"description\": \"Number of results to return per page (default 10, max 100).\", \"required\": false, \"location\": \"query\"}, \"after\": {\"type\": \"string\", \"description\": \"Cursor for fetching the next page of results.\", \"required\": false, \"location\": \"query\"}, \"properties\": {\"type\": \"string\", \"description\": \"Comma-separated list of contact properties to include.\", \"required\": false, \"location\": \"query\"}}, \"response\": \"{results: [Contact], paging: {next: {after: string}}}\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts\"}, {\"id\": \"hubspot.crm.notes.create\", \"method\": \"POST\", \"description\": \"Record a note activity in HubSpot. Log free-form text attached to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_note_body (required), hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created Note with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/notes\"}, {\"id\": \"hubspot.crm.emails.create\", \"method\": \"POST\", \"description\": \"Record an email activity in HubSpot. Log an email message linked to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_email_text or hs_email_html (required), hs_email_subject, hs_email_direction, hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created EmailActivity with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/emails\"}, {\"id\": \"hubspot.crm.calls.create\", \"method\": \"POST\", \"description\": \"Record a call activity in HubSpot. Log a phone conversation linked to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_call_body (required), hs_call_title, hs_call_duration, hs_call_direction, hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created Call with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/calls\"}, {\"id\": \"hubspot.crm.meetings.create\", \"method\": \"POST\", \"description\": \"Record a meeting activity in HubSpot. Log a scheduled meeting linked to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_meeting_body (required), hs_meeting_title, hs_meeting_start_time, hs_meeting_end_time, hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created Meeting with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/meetings\"}, {\"id\": \"hubspot.crm.tasks.create\", \"method\": \"POST\", \"description\": \"Record a task activity in HubSpot. Create a to-do item linked to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_task_body (required), hs_task_subject, hs_task_status, hs_task_priority, hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created TaskActivity with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/tasks\"}], \"count\": 10}"
+    },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        {
+          "type": "function",
+          "id": "chatcmpl-tool-8105c90b878668d6",
+          "function": {
+            "name": "api_search",
+            "arguments": "{\n  \"query\": \"hubspot campaign enrollment contacts add\",\n  \"top_k\": 10\n}"
+          }
+        }
+      ],
+      "reasoning_content": "The user wants: \"Add Director-level contacts to the Q2 Executive Outreach campaign (ID: 701xx000001EXE1). Make sure to follow our enrollment guidelines.\"\n\nWe have HubSpot CRM contacts and likely there is a concept of campaign enrollment. Might be using HubSpot \"Campaigns\" or maybe a list or workflow. Need to find endpoint for adding contacts to a campaign. Search for \"hubspot campaign enroll\""
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "chatcmpl-tool-8105c90b878668d6",
+      "content": "{\"results\": [{\"id\": \"hubspot.crm.contacts.create\", \"method\": \"POST\", \"description\": \"Add a new contact record to HubSpot CRM.\", \"parameters\": {}, \"request\": \"{properties: {email, firstname, lastname, phone, company, jobtitle, lifecyclestage}}\", \"response\": \"Created Contact with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts\"}, {\"id\": \"hubspot.crm.contacts.update\", \"method\": \"PATCH\", \"description\": \"Modify properties on an existing HubSpot contact.\", \"parameters\": {\"contactId\": {\"type\": \"string\", \"description\": \"HubSpot ID of the contact to update.\", \"required\": true, \"location\": \"path\"}}, \"request\": \"{properties: {email, firstname, lastname, phone, company, jobtitle, lifecyclestage, linkedin_url}}\", \"response\": \"Updated Contact\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/{contactId}\"}, {\"id\": \"hubspot.crm.contacts.search\", \"method\": \"POST\", \"description\": \"Filter and query contacts using property-based criteria. Find or look up contacts by any property value.\", \"parameters\": {}, \"request\": \"{filterGroups: [{filters: [{propertyName: string, operator: string (EQ|NEQ|LT|LTE|GT|GTE|BETWEEN|IN|NOT_IN|CONTAINS_TOKEN|NOT_CONTAINS_TOKEN|HAS_PROPERTY|NOT_HAS_PROPERTY), value: string, highValue?: string, values?: [string]}]}], sorts: [{propertyName: string, direction: string}], limit: int, after: string}\", \"response\": \"{total: int, results: [Contact], paging: {next: {after: string}}}\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/search\"}, {\"id\": \"salesforce.sobjects.campaign.create\", \"method\": \"POST\", \"description\": \"Add a new Campaign record to Salesforce.\", \"parameters\": {}, \"request\": \"Campaign fields: {Name (required), Type, Status, StartDate, EndDate, Description, BudgetedCost, ExpectedRevenue, IsActive}\", \"response\": \"{id: string, success: true}\", \"url\": \"https://yourinstance.salesforce.com/services/data/v61.0/sobjects/Campaign\"}, {\"id\": \"hubspot.crm.contacts.get\", \"method\": \"GET\", \"description\": \"Fetch complete details for one contact record by its HubSpot ID.\", \"parameters\": {\"contactId\": {\"type\": \"string\", \"description\": \"HubSpot ID of the contact to retrieve.\", \"required\": true, \"location\": \"path\"}, \"properties\": {\"type\": \"string\", \"description\": \"Comma-separated list of properties to include.\", \"required\": false, \"location\": \"query\"}}, \"response\": \"Contact object\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts/{contactId}\"}, {\"id\": \"hubspot.crm.contacts.list\", \"method\": \"GET\", \"description\": \"Retrieve a paginated list of contacts from the HubSpot CRM.\", \"parameters\": {\"limit\": {\"type\": \"integer\", \"description\": \"Number of results to return per page (default 10, max 100).\", \"required\": false, \"location\": \"query\"}, \"after\": {\"type\": \"string\", \"description\": \"Cursor for fetching the next page of results.\", \"required\": false, \"location\": \"query\"}, \"properties\": {\"type\": \"string\", \"description\": \"Comma-separated list of contact properties to include.\", \"required\": false, \"location\": \"query\"}}, \"response\": \"{results: [Contact], paging: {next: {after: string}}}\", \"url\": \"https://api.hubapi.com/crm/v3/objects/contacts\"}, {\"id\": \"hubspot.crm.companies.create\", \"method\": \"POST\", \"description\": \"Add a new company record to HubSpot CRM.\", \"parameters\": {}, \"request\": \"{properties: {name (required), domain, industry, phone, city, state, country, lifecyclestage}}\", \"response\": \"Created Company with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/companies\"}, {\"id\": \"hubspot.crm.deals.create\", \"method\": \"POST\", \"description\": \"Add a new deal record to HubSpot CRM.\", \"parameters\": {}, \"request\": \"{properties: {dealname (required), dealstage (required), pipeline, amount, closedate, dealtype, hubspot_owner_id}}\", \"response\": \"Created Deal with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/deals\"}, {\"id\": \"hubspot.crm.notes.create\", \"method\": \"POST\", \"description\": \"Record a note activity in HubSpot. Log free-form text attached to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_note_body (required), hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created Note with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/notes\"}, {\"id\": \"hubspot.crm.emails.create\", \"method\": \"POST\", \"description\": \"Record an email activity in HubSpot. Log an email message linked to contacts, companies, or deals.\", \"parameters\": {}, \"request\": \"{properties: {hs_email_text or hs_email_html (required), hs_email_subject, hs_email_direction, hs_timestamp}, associations: [{to: {id: string}, types: [{associationCategory: \\\"HUBSPOT_DEFINED\\\", associationTypeId: int}]}]}\", \"response\": \"Created EmailActivity with id\", \"url\": \"https://api.hubapi.com/crm/v3/objects/emails\"}], \"count\": 10}"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "api_search",
+        "description": "Search available API endpoints by keyword.\n\nUse this to discover which endpoint to call before using api_fetch.\nRanks results using BM25 over endpoint descriptions and parameter text.\nReturns full endpoint details including the URL to pass to api_fetch.",
+        "parameters": {
+          "properties": {
+            "query": {
+              "description": "Space-separated keywords (e.g. \"inbox messages\", \"trash\", \"send label\").\n   Uses API-native terms: \"messages\" not \"emails\", \"trash\" not \"delete\".",
+              "title": "Query",
+              "type": "string"
+            },
+            "top_k": {
+              "default": 5,
+              "description": "Maximum number of results to return (default 5).",
+              "title": "Top K",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "query",
+            "top_k"
+          ],
+          "title": "api_search_args",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "api_fetch",
+        "description": "Call an API endpoint by its full URL, routing to the appropriate world state mutation.\n\nUse api_search first to discover the correct URL and parameters for an endpoint.",
+        "parameters": {
+          "properties": {
+            "method": {
+              "description": "HTTP method (GET, POST, PUT, PATCH, DELETE).",
+              "title": "Method",
+              "type": "string"
+            },
+            "url": {
+              "description": "Full API URL from api_search results (e.g., \"https://api.hubapi.com/crm/v3/objects/contacts\").",
+              "title": "Url",
+              "type": "string"
+            },
+            "params": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Query parameters as a JSON string (e.g., '{\"labelIds\": \"INBOX\"}').",
+              "title": "Params"
+            },
+            "body": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Request body as a JSON string (e.g., '{\"subject\": \"Hi\", \"body\": \"Hello\"}').",
+              "title": "Body"
+            }
+          },
+          "required": [
+            "method",
+            "url",
+            "params",
+            "body"
+          ],
+          "title": "api_fetch_args",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "base64_encode",
+        "description": "Encode text to base64url \u2014 the format Gmail API body fields require.\n\nThe Gmail messages.send / drafts endpoints accept the message body only in\nbase64url form: either ``raw`` (the full RFC 2822 message, base64url-encoded)\nor ``payload.body.data`` (the body text, base64url-encoded). Use this tool to\nproduce that encoding, then pass the result to api_fetch. This is a local\nhelper \u2014 it does not call any API endpoint.",
+        "parameters": {
+          "properties": {
+            "text": {
+              "description": "Plaintext to encode (an email body, or a full RFC 2822 message).",
+              "title": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "title": "base64_encode_args",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "strict": true
+      }
+    }
+  ]
+}
